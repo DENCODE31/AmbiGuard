@@ -1,0 +1,12 @@
+.pio/
+.vscode/
+__pycache__/
+*.pyc
+
+# LaTeX
+docs/*.aux
+docs/*.log
+docs/*.out
+docs/*.toc
+docs/*.fdb_latexmk
+docs/*.fls

@@ -1,0 +1,1137 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish,es-noshorthands]{babel}
+\usepackage[margin=2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc,fit,backgrounds}
+\usepackage{tcolorbox}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{float}
+\usepackage{needspace}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=black,urlcolor=blue!50!black}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\headheight}{34pt}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.3pt}
+\lhead{\small AmbiGuard --- Estructuras Computacionales}
+\rhead{\raisebox{-0.2\height}{\includegraphics[height=1.1cm]{img/logo_dennir.png}}}
+\cfoot{\small\thepage}
+% La primera página (\maketitle usa el estilo plain) lleva el mismo encabezado.
+\fancypagestyle{plain}{%
+  \fancyhf{}%
+  \renewcommand{\headrulewidth}{0.3pt}%
+  \lhead{\small AmbiGuard --- Estructuras Computacionales}%
+  \rhead{\raisebox{-0.2\height}{\includegraphics[height=1.1cm]{img/logo_dennir.png}}}%
+  \cfoot{\small\thepage}%
+}
+
+\lstset{
+  language=C, basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\bfseries\color{blue!50!black},
+  commentstyle=\itshape\color{green!35!black},
+  stringstyle=\color{red!50!black},
+  frame=single, rulecolor=\color{gray!50}, backgroundcolor=\color{gray!4},
+  breaklines=true, columns=fullflexible, keepspaces=true,
+  inputencoding=utf8, extendedchars=true,
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1
+           {ñ}{{\~n}}1 {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1
+           {Ú}{{\'U}}1 {°}{{$^\circ$}}1 {µ}{{$\mu$}}1,
+}
+
+\tikzset{
+  state/.style={rectangle, rounded corners=3pt, draw=black!75, thick, fill=blue!7,
+    minimum width=3.0cm, minimum height=1.0cm, align=center, font=\small},
+  errstate/.style={state, fill=red!10},
+  warnstate/.style={state, fill=orange!14},
+  okstate/.style={state, fill=green!10},
+  layer/.style={rectangle, draw=black!75, thick, minimum height=1.15cm,
+    align=center, font=\small},
+  bx/.style={rectangle, draw=black!75, thick, fill=gray!8, minimum height=0.8cm,
+    align=center, font=\small},
+  proc/.style={rectangle, draw=black!75, thick, fill=blue!6, minimum height=0.8cm,
+    text width=8.6cm, align=center, font=\scriptsize},
+  dec/.style={diamond, aspect=2.6, draw=black!75, thick, fill=yellow!15,
+    align=center, font=\scriptsize, inner sep=0pt, minimum width=3.4cm, minimum height=1.1cm},
+  term/.style={rectangle, rounded corners=8pt, draw=black!75, thick, fill=green!10,
+    minimum height=0.7cm, minimum width=2.4cm, align=center, font=\scriptsize},
+  arr/.style={->, >=Stealth, thick, draw=black!70},
+  darr/.style={->, >=Stealth, thick, dashed, draw=black!55},
+  lab/.style={font=\scriptsize, inner sep=1.5pt, fill=white},
+  note/.style={font=\scriptsize, align=left, text=black!75},
+}
+
+\newcommand{\nl}{\texttt{\textbackslash n}}
+
+\title{\vspace{-1.2cm}AmbiGuard\\[2pt]
+\Large Estación de monitoreo ambiental con alarma\\[-2pt]
+\large NUCLEO-L476RG + Multifunction Shield}
+\author{Yeison Dénnir Termal Cuastumal\\ \small Universidad Nacional de Colombia --- Ingeniería Electrónica}
+\date{3 de diciembre de 2026 \\ \small Estructuras Computacionales (4100901)}
+
+\begin{document}
+\maketitle
+\vspace{-0.8cm}
+
+%=====================================================================
+\section{Resumen}
+\textbf{AmbiGuard} es un dispositivo de monitoreo ambiental con alarma. Mide temperatura, humedad y luz ambiente; muestra los datos en una
+pantalla OLED y en el display de 7 segmentos; dispara una \textbf{alarma}
+(buzzer y LED) cuando la temperatura supera un umbral, y permite consultar y
+configurar el sistema desde un PC por \textbf{UART}.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Plataforma} & NUCLEO-L476RG, reloj a 80 MHz (PLL desde HSI16), PlatformIO en VS Code (\texttt{framework = cmsis}) \\
+\textbf{Estructura} & Capas Core / Application / Drivers, FSM no bloqueantes y superloop con sondeo \\
+\textbf{Reutiliza} & Drivers del profesor sin modificar: \texttt{mf\_shield}, \texttt{systick}, \texttt{keypad} \\
+\textbf{Es nuevo} & ADC, UART, DHT11, temporizador de 1 $\mu$s, I2C en LL, OLED, buzzer y las tres FSM \\
+\textbf{Alcance} & Individual; entrega de diseño el lunes 9 de noviembre, defensa el viernes 11 de diciembre \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+%=====================================================================
+\section{Requisitos del profesor y cómo se cumplen}
+El profesor pidió llevar el proyecto estructurado con cuatro elementos, además de
+la regla de diseño de la materia (patrones de diseño: capas, FSM y superloop no bloqueante).
+
+\begin{center}
+\renewcommand{\arraystretch}{1.05}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}l X l@{}}
+\toprule
+\textbf{Requisito} & \textbf{Respuesta del proyecto} & \textbf{Sección} \\
+\midrule
+Sensores & DHT11 (temperatura y humedad), LDR (luz), potenciómetro (umbral), botones S1--S3 & \ref{sec:hw} \\
+Actuadores & OLED SSD1306, display de 7 segmentos, LEDs D1--D4, buzzer & \ref{sec:hw} \\
+Protocolo de comunicación & UART (USART2) con comandos ASCII hacia el PC; I2C hacia la OLED; 1 hilo con el DHT11 & \ref{sec:crit}, \ref{sec:uart} \\
+Estructura de código & Superloop \texttt{Inputs\_Update} $\rightarrow$ \texttt{PSM\_Process} $\rightarrow$ \texttt{Outputs\_Update}, tres FSM, capas BSP/DRV/APP & \ref{sec:arq}--\ref{sec:fsm} \\
+\midrule
+Capas (BSP/DRV/APP) & \texttt{Drivers/LIB} y \texttt{Drivers/DRV} separados de \texttt{Application} & \ref{sec:arq} \\
+FSM & \texttt{FSM\_Monitor}, \texttt{FSM\_Display}, \texttt{FSM\_Cmd} y FSM internas de DHT11 y OLED & \ref{sec:fsm}, \ref{sec:crit} \\
+Superloop no bloqueante & Sin \texttt{delay}; tiempos con \texttt{Get\_Tick()}. DHT11 avanza por FSM, sin espera activa & \ref{sec:flujo}, \ref{sec:crit} \\
+Sondeo (polling) & Botones, ADC, UART TX, I2C y DHT11 por sondeo; UART RX con ISR mínima & \ref{sec:crit} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+%=====================================================================
+\section{Hardware}\label{sec:hw}
+
+\subsection{Diagrama de bloques}
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}
+\node[bx, minimum width=4.2cm, minimum height=6.4cm, fill=blue!7, align=center] (mcu) at (0,0)
+  {\textbf{NUCLEO-L476RG}\\[2pt]\scriptsize STM32L476RG\\ \scriptsize PLL 80 MHz\\[6pt]
+   \scriptsize ADC1\\ \scriptsize USART2\\ \scriptsize I2C1\\ \scriptsize TIM6 (1 $\mu$s)\\ \scriptsize SysTick (1 ms)};
+% sensores
+\node[bx, minimum width=3.4cm, fill=green!8] (dht) at (-7.6,2.4)  {\textbf{DHT11}\\ \scriptsize temp. y humedad};
+\node[bx, minimum width=3.4cm, fill=green!8] (ldr) at (-7.6,0.8)  {\textbf{LDR}\\ \scriptsize luz};
+\node[bx, minimum width=3.4cm, fill=green!8] (pot) at (-7.6,-0.8) {\textbf{Potenciómetro}\\ \scriptsize umbral (shield)};
+\node[bx, minimum width=3.4cm, fill=green!8] (btn) at (-7.6,-2.4) {\textbf{Botones S1--S3}\\ \scriptsize (shield)};
+% actuadores
+\node[bx, minimum width=3.4cm, fill=orange!12] (oled) at (7.6,2.4)  {\textbf{OLED SSD1306}\\ \scriptsize pantalla principal};
+\node[bx, minimum width=3.4cm, fill=orange!12] (seg)  at (7.6,0.8)  {\textbf{Display 7 seg}\\ \scriptsize 74HC595 (shield)};
+\node[bx, minimum width=3.4cm, fill=orange!12] (led)  at (7.6,-0.8) {\textbf{LEDs D1--D4}\\ \scriptsize (shield)};
+\node[bx, minimum width=3.4cm, fill=orange!12] (buz)  at (7.6,-2.4) {\textbf{Buzzer}\\ \scriptsize (shield)};
+% PC
+\node[bx, minimum width=4.2cm, fill=gray!14] (pc) at (0,-5.2) {\textbf{PC}\\ \scriptsize terminal serie 115200 8N1};
+% enlaces sensores
+\draw[arr] (dht.east) -- (dht.east -| mcu.west) node[midway,above,lab]{1 hilo $\cdot$ PB10};
+\draw[arr] (ldr.east) -- (ldr.east -| mcu.west) node[midway,above,lab]{ADC $\cdot$ PC1};
+\draw[arr] (pot.east) -- (pot.east -| mcu.west) node[midway,above,lab]{ADC $\cdot$ PC0};
+\draw[arr] (btn.east) -- (btn.east -| mcu.west) node[midway,above,lab]{GPIO $\cdot$ PA1 PA4 PB0};
+% enlaces actuadores
+\draw[arr] (oled.west -| mcu.east) -- (oled.west) node[midway,above,lab]{I2C1 $\cdot$ PB8 PB9};
+\draw[arr] (seg.west -| mcu.east) -- (seg.west) node[midway,above,lab]{PB5 PA8 PA9};
+\draw[arr] (led.west -| mcu.east) -- (led.west) node[midway,above,lab]{PA5 PA6 PA7 PB6};
+\draw[arr] (buz.west -| mcu.east) -- (buz.west) node[midway,above,lab]{GPIO $\cdot$ PB3};
+% PC
+\draw[arr, <->] (mcu.south) -- (pc.north) node[midway,right,lab]{USART2 $\cdot$ PA2 PA3 (ST-Link VCP)};
+\end{tikzpicture}}
+\caption{Diagrama de bloques: sensores a la izquierda, actuadores a la derecha, PC por UART.}
+\end{figure}
+
+\subsection{Sensores}
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\small
+\begin{tabularx}{\textwidth}{@{}l l l X@{}}
+\toprule
+\textbf{Sensor} & \textbf{Interfaz} & \textbf{Pin} & \textbf{Uso} \\
+\midrule
+DHT11 (módulo de 3 pines) & 1 hilo & PB10 & Temperatura y humedad; ±2~$^\circ$C, resolución 1~$^\circ$C, máximo 1 lectura por segundo \\
+LDR (módulo) & ADC1 & PC1 & Luz ambiente en porcentaje; aviso de luz baja \\
+Potenciómetro (externo) & ADC1 & PC0 & Umbral de alarma en modo CONFIG (20 a 50~$^\circ$C) \\
+Botones S1, S2, S3 (shield) & GPIO & PA1, PA4, PB0 & S1 cambia de página, S2 silencia la alarma, S3 entra y sale de CONFIG \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+{\small\textit{Nota (potenciómetro):} el potenciómetro no llega exacto a 0 V/3.3 V por resistencia de extremos y contacto; por eso el ADC lee $\sim$20..4091, no 0..4095. El firmware satura extremos ($\leq$50$\rightarrow$20~$^\circ$C, $\geq$4045$\rightarrow$50~$^\circ$C) y mapea linealmente el rango útil a 20--50~$^\circ$C.\par}
+
+\subsection{Actuadores}
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\small
+\begin{tabularx}{\textwidth}{@{}l l l X@{}}
+\toprule
+\textbf{Actuador} & \textbf{Interfaz} & \textbf{Pin} & \textbf{Uso} \\
+\midrule
+OLED SSD1306 & I2C1 (100 kHz) & PB8 (SCL), PB9 (SDA) & Pantalla principal con ocho páginas \\
+Display de 7 segmentos & 74HC595 & PB5, PA8, PA9 & Temperatura y humedad (por ejemplo \texttt{2455}); umbral en CONFIG (por ejemplo \texttt{TH30}) \\
+LED D1 & GPIO & PA5 & Latido del sistema (1 Hz) \\
+LED D2 & GPIO & PA6 & Aviso de luz baja \\
+LED D3 & GPIO & PA7 & Encendido en modo CONFIG \\
+LED D4 & GPIO & PB6 & Alarma de temperatura \\
+Buzzer (shield) & GPIO & PB3 & Alarma sonora; activo en bajo \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Estado de verificación de los pines}
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Estado} & \textbf{Pines} \\
+\midrule
+Verificado en código del profesor &
+S1 PA1, S2 PA4, S3 PB0, D1 PA5, D2 PA6, D3 PA7, D4 PB6, LCLK PB5, SRCLK PA8, SER PA9 (\texttt{mf\_shield.h});
+buzzer PB3, activo en bajo; USART2 (proyecto \texttt{07\_uart\_lower2upper}) \\
+Propuesto, por verificar en la placa o el datasheet &
+Potenciómetro externo PC0 (A5), LDR PC1 (A4, ADC1\_IN2), DHT11 PB10, I2C1 PB8/PB9, USART2 PA2/PA3 por el ST-Link \\
+\bottomrule
+\end{tabularx}
+\end{center}
+No se encontraron choques entre los pines propuestos y los del shield o los del teclado 4x4
+(PA12, PA11, PB12, PB11, PB2, PB1, PB15, PB14), que no se usa en este proyecto.
+
+\subsection{Características de hardware y software (datasheets)}
+\begin{center}
+\renewcommand{\arraystretch}{1.1}
+\small
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+\textbf{Elemento} & \textbf{Característica clave} & \textbf{Referencia} \\
+\midrule
+NUCLEO-L476RG & STM32L476RG, Cortex-M4, 80 MHz, 1 MB Flash, 128 KB SRAM & \href{https://www.st.com/resource/en/datasheet/stm32l476rg.pdf}{DS STM32L476RG}, \href{https://www.st.com/resource/en/reference_manual/rm0351-stm32l47xxx-stm32l48xxx-stm32l49xxx-and-stm32l4axxx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf}{RM0351} \\
+DHT11 & 3.3--5 V, 1 hilo, 20--90\% RH, 0--50 °C, $\geq$1 s entre lecturas & \href{https://www.mouser.com/datasheet/2/758/DHT11-Technical-Data-Sheet-Translated-Version-1143054.pdf}{Datasheet DHT11} \\
+OLED SSD1306 & 128x64, I2C/SPI, 3.3--5 V & \href{https://cdn-shop.adafruit.com/datasheets/SSD1306.pdf}{Datasheet SSD1306} \\
+LDR (módulo) & Salida analógica, divisor con resistor, leído por ADC1 IN2 & Ficha del módulo usado en laboratorio \\
+Potenciómetro 10 k$\Omega$ & Divisor 0--3.3 V, leído por ADC1 IN1 & Ficha del módulo usado en laboratorio \\
+Buzzer shield & Activo/pasivo según módulo, PB3, activo bajo & Multifunction Shield (profe) \\
+74HC595 & Registro de desplazamiento, 3 líneas, display 7 segmentos & \href{https://www.ti.com/lit/ds/symlink/sn74hc595.pdf}{Datasheet SN74HC595} \\
+Software & C11, PlatformIO, toolchain ARM GCC, LL drivers, VS Code & \href{https://platformio.org/}{PlatformIO} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Periféricos del microcontrolador}\label{sec:perif}
+El profesor pidió inventariar todos los periféricos que se van a utilizar. A continuación
+se listan con su instancia, sus pines y su función en el proyecto. Todo periférico nuevo
+que aparezca durante la implementación se agregará aquí antes de la entrega.
+
+\begin{itemize}[leftmargin=1.4em,itemsep=3pt,topsep=4pt]
+  \item \textbf{RCC y FLASH}: PLL desde HSI16 a 80 MHz (HSI16 / 1 $\times$ 10 / 2), AHB y APB1 sin dividir, 4 wait states y prefetch. El reloj alto permite sondear los pulsos de 27 $\mu$s del DHT11 sin perder flancos.
+  \item \textbf{SysTick}: base de tiempo de 1 ms. Alimenta \texttt{Get\_Tick()} para las FSM y el antirrebote.
+  \item \textbf{GPIOA, GPIOB, GPIOC}: botones S1--S3, LEDs D1--D4, buzzer PB3 y bus del 74HC595 (PB5, PA8, PA9).
+  \item \textbf{ADC1}: potenciómetro externo PC0 = IN1 y LDR PC1 = IN2. Da el umbral de alarma y la luz ambiente. Sondeo, cuatro muestras cada 100 ms.
+  \item \textbf{USART2}: PA2 (TX) y PA3 (RX), AF7, 115200 8N1. Recibe los comandos \texttt{GET}, \texttt{SET TH}, \texttt{LOG}, \texttt{MUTE} y \texttt{DHT} (depuración). RX por ISR circular, TX por sondeo.
+  \item \textbf{I2C1}: maestro a 100 kHz en PB8 (SCL) y PB9 (SDA). Mueve la OLED SSD1306.
+  \item \textbf{TIM6}: contador libre a 1 MHz. Mide los pulsos del DHT11 en microsegundos.
+  \item \textbf{NVIC}: prioridad 0 para \texttt{USART2\_IRQn}. Evita perder bytes durante la lectura del DHT11.
+\end{itemize}
+
+\textbf{Dispositivos externos, no periféricos del MCU:}
+\begin{itemize}[leftmargin=1.4em,itemsep=3pt,topsep=4pt]
+  \item \textbf{DHT11}: temperatura y humedad por 1 hilo en PB10.
+  \item \textbf{74HC595}: expande el display de 7 segmentos. GPIO por bit-banging.
+  \item \textbf{OLED SSD1306}: pantalla de ocho páginas. Esclavo I2C.
+\end{itemize}
+
+Opcional, fuera de la versión base: \textbf{TIM2\_CH3} con input capture para leer el
+DHT11 sin bloqueo. Si se implementa, se agrega a esta lista.
+
+\subsection{Configuración del ADC y frecuencia de muestreo}
+La configuración está en \texttt{Drivers/DRV/Source/adc.c}, función \texttt{ADC\_Init()}.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.1}
+\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Parámetro} & \textbf{Valor / justificación} \\
+\midrule
+Instancia & ADC1, bloque común AHB2 \\
+Reloj ADC & \texttt{LL\_ADC\_CLOCK\_SYNC\_PCLK\_DIV2}; con HCLK 80 MHz, ADCCLK 40 MHz \\
+Resolución & 12 bits (0--4095) \\
+Disparo & Software (\texttt{LL\_ADC\_REG\_TRIG\_SOFTWARE}) \\
+Modo & Conversión única, sin continuo (\texttt{SINGLE}) \\
+Overrun & Sobrescribe dato (\texttt{OVR\_DATA\_OVERWRITTEN}) \\
+Secuencia & 1 rank, un canal por conversión; se cambia rank antes de cada lectura \\
+Muestreo & 47.5 ciclos para IN1 (PC0) e IN2 (PC1) \\
+Promedio & 4 muestras por lectura (\texttt{ADC\_SAMPLES}) \\
+Calibración & Single-ended: regulador interno, espera estabilización, \texttt{StartCalibration}, espera ADRDY \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\textbf{Frecuencia de muestreo de la aplicación.} \texttt{Inputs\_Update()} lee LDR cada 100 ms; en CONFIG, \texttt{FSM\_Monitor} lee potenciómetro cada 100 ms. Frecuencia efectiva: 10 Hz por canal en ese contexto. El tiempo de conversión ADC es despreciable ($\sim$60 ciclos $\times$ 4 muestras a 40 MHz).
+
+\textbf{Cómo cambiarla.} Modificar la constante de periodo en el llamador: \texttt{if ((now-adc\_tick)>=100U)} en \texttt{Application/Source/app.c} y/o \texttt{CFG\_ADC\_MS} en \texttt{Application/Source/fsm\_monitor.c}. Para muestreo más rápido, bajar el valor; verificar que no afecte DHT11/OLED. Para cambiar tiempo de adquisición ADC, ajustar \texttt{LL\_ADC\_SetChannelSamplingTime}.
+
+%=====================================================================
+\section{Arquitectura}\label{sec:arq}
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}
+\node[layer, fill=green!9, minimum width=15.6cm] (core) at (0,0)
+  {\textbf{Core/} \quad \texttt{main.c}: superloop \texttt{Inputs\_Update} $\rightarrow$ \texttt{PSM\_Process} $\rightarrow$ \texttt{Outputs\_Update}};
+\node[layer, fill=blue!9, minimum width=15.6cm] (app) at (0,-1.9)
+  {\textbf{Application/} \quad FSM de la aplicación, sin acceso directo a registros\\
+   \scriptsize \texttt{FSM\_Monitor} $\cdot$ \texttt{FSM\_Cmd} $\cdot$ \texttt{FSM\_Display} $\cdot$ \texttt{app} (estado y E/S)};
+\node[layer, fill=orange!12, minimum width=7.6cm] (drv) at (-4,-3.9)
+  {\textbf{Drivers/DRV/} (nuevos)\\
+   \scriptsize \texttt{adc} $\cdot$ \texttt{uart} $\cdot$ \texttt{dht11} $\cdot$ \texttt{tim\_us} $\cdot$ \texttt{ssd1306} $\cdot$ \texttt{shield\_out}};
+\node[layer, fill=gray!14, minimum width=7.6cm] (lib) at (4,-3.9)
+  {\textbf{Drivers/LIB/} (del profe, intactos)\\
+   \scriptsize \texttt{mf\_shield} $\cdot$ \texttt{systick} $\cdot$ \texttt{keypad}};
+\node[layer, fill=gray!8, minimum width=15.6cm] (ll) at (0,-5.8)
+  {\textbf{STM32 LL + CMSIS} \quad \scriptsize \texttt{stm32l4xx\_ll\_*} $\cdot$ \texttt{stm32l4xx.h} $\cdot$ startup del framework};
+\node[layer, fill=red!7, minimum width=15.6cm] (hw) at (0,-7.4)
+  {\textbf{Hardware} \quad NUCLEO-L476RG + Multifunction Shield + DHT11 + LDR + OLED};
+\draw[arr] (core.south) -- (app.north) node[midway,right,lab]{llama};
+\draw[arr] (drv.north |- app.south) -- (drv.north) node[midway,right,lab]{usa};
+\draw[arr] (lib.north |- app.south) -- (lib.north) node[midway,right,lab]{usa};
+\draw[arr] (drv.south) -- (drv.south |- ll.north);
+\draw[arr] (lib.south) -- (lib.south |- ll.north);
+\draw[arr] (ll.south) -- (hw.north);
+\end{tikzpicture}}
+\caption{Capas del proyecto. Cada capa solo llama a la inmediatamente inferior.}
+\end{figure}
+
+\subsection{Estructura de carpetas}
+\Needspace{22\baselineskip}
+\begin{lstlisting}[language={}]
+proyecto_final/
+|-- platformio.ini                 nucleo_l476rg, framework cmsis
+|-- Core/
+|   |-- Include/main.h             (del profe)
+|   `-- Source/main.c              superloop
+|-- Application/
+|   |-- Include/  app.h  app_types.h
+|   |             fsm_monitor.h  fsm_cmd.h  fsm_display.h
+|   `-- Source/   app.c
+|                 fsm_monitor.c  fsm_cmd.c  fsm_display.c
+|-- Drivers/
+|   |-- LIB/                       mf_shield  systick  keypad   (del profe, intactos)
+|   |-- DRV/                       adc  uart  dht11  tim_us  ssd1306  shield_out
+|   |-- STM32L4xx_LL_Drivers/      (del profe)
+|   `-- CMSIS/                     (del profe)
+`-- docs/                          este documento, bitácora
+\end{lstlisting}
+
+\subsection{Módulos}
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\small
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+\textbf{Módulo} & \textbf{Capa} & \textbf{Responsabilidad} \\
+\midrule
+\texttt{main.c} & Core & Reloj 80 MHz, tick 1 ms y superloop \\
+\texttt{app.c} & Application & \texttt{App\_Init}, \texttt{Inputs\_Update}, \texttt{PSM\_Process}, \texttt{Outputs\_Update}; eventos de botones y log UART \\
+\texttt{fsm\_monitor.c} & Application & Estado IDLE/MONITOR/ALARM/CONFIG; dueño del umbral e histéresis \\
+\texttt{fsm\_cmd.c} & Application & Parser UART: \texttt{GET,SET TH,LOG,MUTE,DHT,HELP,POT} \\
+\texttt{fsm\_display.c} & Application & Páginas OLED, refresco no bloqueante, pausa durante DHT11 \\
+\texttt{adc.c} & DRV & ADC1 por sondeo, 4 muestras promedio, PC0/PC1 \\
+\texttt{uart.c} & DRV & USART2 RX por ISR circular, TX por sondeo \\
+\texttt{tim\_us.c} & DRV & TIM6 contador libre 1 MHz para DHT11 \\
+\texttt{dht11.c} & DRV & FSM 1 hilo DHT11, timeout y checksum \\
+\texttt{ssd1306.c} & DRV & Driver OLED SSD1306 por I2C1, buffer 1 KB, envío por página \\
+\texttt{shield\_out.c} & DRV & D4 shield y buzzer PB3, activo bajo \\
+\texttt{keypad.c,mf\_shield.c,systick.c} & LIB profe & Drivers del profesor, sin modificar \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Métricas del firmware}
+Conteo sobre código fuente del proyecto (sin \texttt{.pio/}, sin CMSIS, sin \texttt{STM32L4xx\_LL\_Drivers}).
+\begin{center}
+\renewcommand{\arraystretch}{1.1}
+\small
+\begin{tabularx}{\textwidth}{@{}l r r r X@{}}
+\toprule
+\textbf{Capa} & \textbf{.c} & \textbf{.h} & \textbf{LOC} & \textbf{Funciones (aprox.)} \\
+\midrule
+Core & 1 & 1 & 82 & 2 \\
+Application & 4 & 5 & 992 & 27 \\
+Drivers/DRV & 6 & 6 & 1193 & 49 \\
+Drivers/LIB profe & 3 & 3 & 553 & 28 \\
+\midrule
+\textbf{Total} & \textbf{14} & \textbf{15} & \textbf{2820} & \textbf{106} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\noindent Cifras al 3 dic 2026; en \texttt{docs/INFORME\_FINAL.md} están también las líneas de código sin comentarios ni vacías (2158 con LIB, 1794 sin ella), los drivers, las FSM y la memoria. Las funciones se cuentan por definiciones en archivos \texttt{.c}. La capa LIB no se modifica: se reutiliza como contrato/driver del profesor.
+
+%=====================================================================
+\section{Estructura del código}\label{sec:code}
+Solo se muestran declaraciones: los cuerpos de los drivers los escribe el autor.
+
+\subsection{Superloop y capa de aplicación}
+\begin{lstlisting}
+/* Core/Source/main.c */
+#include "main.h"
+#include "app.h"
+
+int main(void){
+    Clock_80MHz();             // PLL desde HSI16
+    LL_Init1msTick(80000000);  // SysTick a 1 ms con el reloj de 80 MHz
+    App_Init();
+    while (1) {
+        Inputs_Update();       // leer: botones, ADC, DHT11, bytes de UART
+        PSM_Process();         // decidir: FSM_Monitor, FSM_Cmd, FSM_Display
+        Outputs_Update();      // actuar: 7 seg, LEDs, buzzer, OLED, UART TX
+    }
+}
+\end{lstlisting}
+
+\begin{lstlisting}
+/* Application/Include/app_types.h */
+typedef struct {
+    int8_t  temp_c;        // DHT11, 0..50
+    uint8_t hum_pct;       // DHT11, 20..90
+    uint8_t light_pct;     // LDR, 0..100
+    uint8_t sensor_ok;     // 0 tras 3 lecturas consecutivas fallidas
+} env_data_t;
+
+typedef struct { uint8_t s1, s2, s3; } buttons_t;   // 1 = pulsación nueva, sin rebote
+
+typedef enum { MON_IDLE, MON_MONITOR, MON_ALARM, MON_CONFIG } mon_state_t;
+typedef enum { DSP_ENV, DSP_LIGHT, DSP_STATUS, DSP_CONFIG, DSP_ALARM } dsp_state_t;
+typedef enum { CMD_IDLE, CMD_COLLECT, CMD_EXEC, CMD_DISCARD } cmd_state_t;
+
+/* Application/Include/fsm_monitor.h  (dueña del umbral y del silencio) */
+void        FSM_Monitor(void);                    // una pasada por vuelta del lazo
+mon_state_t Monitor_GetState(void);
+uint8_t     Monitor_GetThreshold(void);
+uint8_t     Monitor_GetEdit(void);                // valor en edición durante CONFIG
+uint8_t     Monitor_IsMuted(void);
+int8_t      Monitor_SetThreshold(uint8_t th);     // 0 ok, -1 rango, -2 en CONFIG
+int8_t      Monitor_Mute(void);                   // 0 ok, -1 si no hay alarma
+
+/* app.h */
+void App_GetEnv(env_data_t *out);                 // último dato publicado por ADC y DHT11
+void App_SetEnv(const env_data_t *in);
+void App_PeekButtons(buttons_t *out);             // eventos sin consumirlos
+
+/* fsm_cmd.h  y  fsm_display.h */
+void FSM_Cmd(void);                               // lee hasta 16 bytes por pasada
+void FSM_Display(void);                           // arma el cuadro y bombea un byte I2C por pasada
+\end{lstlisting}
+
+\subsection{Interfaz de los drivers nuevos}
+\begin{lstlisting}
+/* uart.h  -- USART2, 115200 8N1, buffers de 128 B */
+void    UART_Init(void);
+uint8_t UART_RxRead(uint8_t *b);        // 1 si había un byte
+uint8_t UART_TxWrite(const char *s);    // encola; 0 si no cabe
+void    UART_TxPump(void);              // envía mientras TXE = 1; no bloquea
+
+/* adc.h  -- ADC1, cuatro muestras promediadas por lectura */
+void     ADC_Init(void);
+uint16_t ADC_ReadLdr(void);
+uint16_t ADC_ReadPotentiometer(void);
+
+/* tim_us.h  -- TIM6 a 1 MHz */
+void     TIM_US_Init(void);
+uint32_t TIM_US_Now(void);
+void     TIM_US_GetCalibration(uint8_t *prescaler, uint16_t *cal_ticks);
+
+/* dht11.h  -- FSM por sondeo; un paso por pasada del lazo */
+void    DHT11_Init(void);
+uint8_t DHT11_Process(uint8_t *temp, uint8_t *hum);  // 1 si hay trama válida
+uint8_t DHT11_IsBusy(void);                          // 1 mientras mide
+void    DHT11_GetDebug(uint8_t out[13]);
+
+/* ssd1306.h  -- I2C1 vive dentro de este driver, 100 kHz */
+uint8_t OLED_Init(void);                        // bloqueante, solo en el arranque
+void    OLED_Clear(void);
+void    OLED_DrawText(uint8_t x, uint8_t y, const char *s);
+void    OLED_DrawText2x(uint8_t x, uint8_t y, const char *s);
+uint8_t OLED_UpdatePage(uint8_t page);          // 1 = enviada, 0 = en curso
+void    OLED_Task(void);                        // bombea la inversión pendiente
+uint8_t OLED_IsBusy(void);
+void    OLED_SetInvert(uint8_t invert);
+
+/* shield_out.h */
+void ShieldOut_Init(void);
+void ShieldOut_D4On(void);  void ShieldOut_D4Off(void);
+void Buzzer_On(void);       void Buzzer_Off(void);
+\end{lstlisting}
+
+\begin{tcolorbox}[colback=gray!5, colframe=gray!45, boxrule=0.4pt, arc=2pt,
+                  left=6pt,right=6pt,top=4pt,bottom=4pt]
+\textbf{Interbloqueo entre drivers.} Los drivers no se conocen entre sí. La capa de
+aplicación decide: \texttt{DHT11\_Process()} y \texttt{FSM\_Display()}, que no inicia página si\
+\texttt{DHT11\_IsBusy()}. Así el DHT11 nunca lee mientras la OLED
+transmite, y viceversa.
+\end{tcolorbox}
+
+%=====================================================================
+\section{Flujo del programa}\label{sec:flujo}
+\begin{figure}[H]
+\centering
+\resizebox{0.92\textwidth}{!}{%
+\begin{tikzpicture}
+\node[term] (rst) at (0,0) {Reset};
+\node[proc, below=0.4cm of rst] (i1) {\texttt{Clock\_80MHz()} (PLL desde HSI16) $\cdot$ \texttt{LL\_Init1msTick(80000000)}};
+\node[proc, below=0.4cm of i1] (i2) {\texttt{App\_Init()}: shield, UART, ADC, DHT11 (con TIM6), buzzer y \texttt{FSM\_Display\_Init}; la OLED se inicia una sola vez, unos 100 ms después, dentro de \texttt{FSM\_Display}};
+\node[proc, below=0.9cm of i2, fill=green!9] (inp) {\textbf{Inputs\_Update()}\\ botones con antirrebote (30 ms) $\cdot$ ADC (cada 100 ms) $\cdot$ \texttt{DHT11\_Process} (un estado por pasada)};
+\node[proc, below=0.55cm of inp, fill=yellow!14] (psm) {\textbf{PSM\_Process()}\\ \texttt{FSM\_Monitor} $\cdot$ \texttt{FSM\_Cmd} (una orden por pasada) $\cdot$ \texttt{FSM\_Display} (arma el cuadro y envía un byte I2C por pasada)};
+\node[proc, below=0.55cm of psm, fill=orange!13] (out) {\textbf{Outputs\_Update()}\\ \texttt{FSM\_Write\_D4} (7 seg) $\cdot$ LEDs D1--D4 $\cdot$ buzzer $\cdot$ \texttt{LOG} $\cdot$ \texttt{UART\_TxPump}};
+\draw[arr] (rst) -- (i1);
+\draw[arr] (i1) -- (i2);
+\draw[arr] (i2) -- (inp);
+\draw[arr] (inp) -- (psm);
+\draw[arr] (psm) -- (out);
+\draw[arr] (out.west) -- ++(-0.8,0) |- (inp.west) node[lab,pos=0.25,left]{\texttt{while (1)}, sin \texttt{delay}};
+\node[bx, dashed, fill=white, text width=3.6cm, font=\scriptsize] (isr1) at (8.1,-5.2)
+  {\textbf{SysTick\_Handler}\\ cada 1 ms: \texttt{msTick++}\\ (\texttt{Get\_Tick()})};
+\node[bx, dashed, fill=white, text width=3.6cm, font=\scriptsize] (isr2) at (8.1,-7.3)
+  {\textbf{USART2\_IRQHandler}\\ cada byte recibido: lo guarda en el buffer circular};
+\draw[darr] (isr1.west) -- ++(-0.5,0) |- (inp.east) node[lab,above,pos=0.82]{tick};
+\draw[darr] (isr2.west) -- ++(-0.5,0) |- (psm.east) node[lab,above,pos=0.82]{bytes RX};
+\end{tikzpicture}}
+\caption{Flujo general. Las dos interrupciones son mínimas; toda la lógica está en el lazo.}
+\end{figure}
+
+\subsection{Temporización}
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\small
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+\textbf{Tarea} & \textbf{Periodo} & \textbf{Detalle} \\
+\midrule
+SysTick (ISR) & 1 ms & Cuenta milisegundos; base de todos los tiempos \\
+Botones & cada pasada & Antirrebote de 30 ms con \texttt{Get\_Tick()}; reporta solo el flanco \\
+ADC (LDR y potenciómetro) & 100 ms & Promedio de 4 muestras (unos 6~$\mu$s por lectura), sondeando \texttt{EOC} con tope de intentos \\
+DHT11 & $\approx$ 2,5 s & Intento cada 2,5 s (\texttt{COOLDOWN\_MS}); FSM de 9 estados, un paso por pasada, sin bloqueo \\
+Evaluación de alarma & cada pasada & Con el último dato válido \\
+7 segmentos & cada pasada & \texttt{FSM\_Write\_D4} se autotemporiza (1 ms por dígito) \\
+OLED: armado del cuadro & 500 ms & Refresco periódico o al haber cambios, si la transferencia anterior terminó \\
+OLED: transferencia & $\approx$ 97 ms de bus & Un byte por pasada, sin bloquear (sección~\ref{sec:oled}) \\
+Registro por UART (\texttt{LOG ON}) & 1 s & Una línea CSV por segundo \\
+Alarma sonora & 200 ms / 200 ms & Buzzer encendido y apagado, salvo silencio \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+%=====================================================================
+\section{Máquinas de estados}\label{sec:fsm}
+
+\subsection{FSM\_Monitor}
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}
+\node[state] (idle) at (0,0)      {\textbf{MON\_IDLE}\\ \scriptsize calentamiento};
+\node[okstate] (mon) at (7.6,0)   {\textbf{MON\_MONITOR}\\ \scriptsize evalúa $T$ contra $TH$};
+\node[errstate] (alm) at (15.2,0) {\textbf{MON\_ALARM}\\ \scriptsize D4 y buzzer};
+\node[warnstate] (cfg) at (7.6,-4.0) {\textbf{MON\_CONFIG}\\ \scriptsize potenciómetro $\rightarrow$ \texttt{th\_edit}};
+\node[circle, fill=black, inner sep=2.2pt] (start) at (-3.4,0) {};
+\draw[arr] (start) -- (idle.west) node[lab,above,midway]{encendido};
+\draw[arr] (idle.east) -- (mon.west) node[lab,above,midway,align=center]{1.ª lectura válida\\ $\vee$ 5 s};
+\draw[arr] (mon.north east) to[bend left=30] node[lab,above,midway,align=center]{$T \geq TH$ $\wedge$ \texttt{sensor\_ok}} (alm.north west);
+\draw[arr] (alm.south west) to[bend left=30] node[lab,below,midway]{$T \leq TH-1$} (mon.south east);
+\draw[arr] ([xshift=-0.8cm]mon.south) -- ([xshift=-0.8cm]cfg.north) node[lab,left,midway]{S3 (entra)};
+\draw[arr] ([xshift=0.8cm]cfg.north) -- ([xshift=0.8cm]mon.south) node[lab,right,midway,align=left]{S3 guarda\\ 10 s descarta};
+\node[note, align=center] at (15.2,-1.7) {S2 en ALARM: \texttt{mute = 1}\\ (sigue en ALARM, sin D4 ni buzzer)};
+\end{tikzpicture}}
+\caption{Máquina de estados del sistema. La alarma tiene histéresis de 1~$^\circ$C.}
+\end{figure}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\small
+\begin{tabularx}{\textwidth}{@{}l X X X@{}}
+\toprule
+\textbf{Estado} & \textbf{Qué hace} & \textbf{Salidas} & \textbf{Pasa a} \\
+\midrule
+\texttt{MON\_IDLE} & Espera a que el DHT11 entregue datos válidos (tarda más de 1 s tras el encendido) & 7 seg \texttt{\_\_\_\_}; OLED en la página activa (\texttt{TEMP 0 C}, \texttt{HUM 0 \%} hasta la 1.ª lectura) & \texttt{MON\_MONITOR}: 1.ª lectura válida o 5 s (entonces \texttt{sensor\_ok = 0}) \\
+\texttt{MON\_MONITOR} & Compara $T$ con $TH$ si \texttt{sensor\_ok} es 1 & 7 seg \texttt{2455} (temperatura y humedad); D2 si la luz es baja & \texttt{MON\_ALARM}: $T \geq TH$; \texttt{MON\_CONFIG}: S3 \\
+\texttt{MON\_ALARM} & Mantiene la alarma hasta que $T$ baje & D4 y buzzer a 200 ms; S2 apaga D4 y buzzer & \texttt{MON\_MONITOR}: $T \leq TH-1$ \\
+\texttt{MON\_CONFIG} & Copia el potenciómetro a \texttt{th\_edit} (20 a 50~$^\circ$C); no evalúa la alarma & D3 encendido; 7 seg \texttt{TH} + \texttt{th\_edit} (por ejemplo \texttt{TH30}) & \texttt{MON\_MONITOR}: S3 guarda \texttt{th\_edit} en $TH$, o 10 s sin S3 descarta \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\textbf{Reglas.} $TH$ vale 30~$^\circ$C por defecto. Desde \texttt{MON\_ALARM} no se entra a CONFIG
+(S3 se ignora). Si \texttt{sensor\_ok = 0}, la alarma no se evalúa desde MONITOR; y una alarma ya activa se mantiene
+hasta que haya una lectura válida con $T \leq TH-1$ (comportamiento \emph{fail-safe}).
+
+\subsection{FSM\_Display}
+\begin{figure}[H]
+\centering
+\resizebox{0.95\textwidth}{!}{%
+\begin{tikzpicture}
+\node[state] (env) at (0,0)    {\textbf{DSP\_ENV}\\ \scriptsize temp. y humedad};
+\node[state] (lig) at (5,0)    {\textbf{DSP\_LIGHT}\\ \scriptsize luz y barra};
+\node[state] (sta) at (10,0)   {\textbf{DSP\_STATUS}\\ \scriptsize estado y umbral};
+\begin{scope}[on background layer]
+\node[draw=black!50, dashed, rounded corners=6pt, fill=gray!5, inner sep=0.45cm,
+      fit=(env)(lig)(sta)] (grp) {};
+\end{scope}
+\node[font=\scriptsize, text=black!70, anchor=south west] at (grp.north west) {páginas normales (S1 avanza)};
+\node[warnstate] (cfg) at (1,-4.2) {\textbf{DSP\_CONFIG}\\ \scriptsize umbral en edición};
+\node[errstate]  (alm) at (9,-4.2) {\textbf{DSP\_ALARM}\\ \scriptsize aviso parpadeante};
+\coordinate (c1) at ($(cfg.north)+(-0.5,0)$);
+\coordinate (c2) at ($(cfg.north)+(0.5,0)$);
+\coordinate (a1) at ($(alm.north)+(-0.5,0)$);
+\coordinate (a2) at ($(alm.north)+(0.5,0)$);
+\draw[arr] (env.east) -- (lig.west) node[lab,above,midway]{S1};
+\draw[arr] (lig.east) -- (sta.west) node[lab,above,midway]{S1};
+\draw[arr] (sta.south) -- ++(0,-0.25) -| (env.south);
+\node[lab] at (5,-0.75) {S1};
+\draw[arr] (grp.south -| c1) -- (c1) node[lab,left,midway]{\texttt{mon = CONFIG}};
+\draw[arr] (c2) -- (grp.south -| c2) node[lab,right,midway,align=left]{sale de CONFIG:\\ \texttt{page}};
+\draw[arr] (grp.south -| a1) -- (a1) node[lab,left,midway]{\texttt{mon = ALARM}};
+\draw[arr] (a2) -- (grp.south -| a2) node[lab,right,midway,align=left]{sale de ALARM:\\ \texttt{page}};
+\end{tikzpicture}}
+\caption{Páginas de la OLED. Las páginas de CONFIG y ALARM se imponen según el estado de \texttt{FSM\_Monitor}.}
+\end{figure}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Página} & \textbf{Contenido} \\
+\midrule
+\texttt{DSP\_ENV} & \texttt{TEMP 21 C} y \texttt{HUM 65 \%} en texto doble (2x) \\
+\texttt{DSP\_LIGHT} & \texttt{LUZ 28 \%} y una barra horizontal proporcional \\
+\texttt{DSP\_STATUS} & Estado (\texttt{IDLE}, \texttt{MONITOR}, \texttt{ALARM}, \texttt{CONFIG}), \texttt{TH}, \texttt{SEN}, \texttt{L} y \texttt{LOG} \\
+\texttt{DSP\_CONFIG} & \texttt{CONFIG}, \texttt{TH=36} y \texttt{S3 GUARDAR} \\
+\texttt{DSP\_ALARM} & \texttt{ALARMA!}, \texttt{T=21 TH=20}, pantalla invertida cada 200 ms (\texttt{OLED\_SetInvert} diferido, bombeado por \texttt{OLED\_Task}) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Durante \texttt{MON\_ALARM} y \texttt{MON\_CONFIG}, S1 se ignora. El cuadro se arma
+solo cuando la transferencia anterior terminó, para no modificar el buffer mientras se envía.
+
+\subsection{FSM\_Cmd}
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}
+\node[state] (idle) at (0,0)    {\textbf{CMD\_IDLE}\\ \scriptsize espera};
+\node[state] (col)  at (7.2,0)  {\textbf{CMD\_COLLECT}\\ \scriptsize acumula la línea};
+\node[errstate] (dis) at (0,-3.4) {\textbf{CMD\_DISCARD}\\ \scriptsize descarta hasta \nl};
+\node[circle, fill=black, inner sep=2.2pt] (start) at (-2.6,0) {};
+\draw[arr] (start) -- (idle.west);
+\draw[arr] (idle.east) -- (col.west) node[lab,above,midway,align=center]{1.er carácter\\ útil};
+\draw[arr] (col.north) -- ++(0,1.3) -| (idle.north) node[lab,above,pos=0.25,align=center]{\nl: \texttt{Cmd\_Execute()}, interpreta y encola la respuesta en el buffer TX\\ (una orden por pasada)};
+\draw[arr] (col.south) |- (dis.east) node[lab,above,pos=0.75,align=center]{32 caracteres sin \nl\\ responde \texttt{ERR LEN}};
+\draw[arr] (dis.north) -- (idle.south) node[lab,right,midway]{\nl};
+\node[note, anchor=north west] at (9.4,-1.4) {En \texttt{COLLECT}, cualquier otro carácter se guarda.\\
+ El carácter \texttt{\textbackslash r} se ignora en todos los estados.};
+\end{tikzpicture}}
+\caption{Analizador de comandos por línea (máximo 32 caracteres). \texttt{cmd\_state\_t} declara también \texttt{CMD\_EXEC}, pero la ejecución ocurre dentro de \texttt{CMD\_COLLECT}, por eso no aparece como estado.}
+\end{figure}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\small
+\begin{tabularx}{\textwidth}{@{}l X X@{}}
+\toprule
+\textbf{Estado} & \textbf{Qué hace} & \textbf{Pasa a} \\
+\midrule
+\texttt{CMD\_IDLE} & Ignora \nl{} sueltos; el primer carácter útil abre la línea & \texttt{CMD\_COLLECT} \\
+\texttt{CMD\_COLLECT} & Guarda caracteres en un arreglo de 32 bytes; con \nl{} interpreta, llama a la API de \texttt{FSM\_Monitor} y encola la respuesta & \texttt{CMD\_IDLE} con \nl{} (ejecuta); \texttt{CMD\_DISCARD} al llegar a 32 sin \nl \\
+\texttt{CMD\_DISCARD} & Responde \texttt{ERR LEN} y descarta bytes hasta el siguiente \nl & \texttt{CMD\_IDLE} con \nl \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Salidas por estado}
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\small
+\begin{tabularx}{\textwidth}{@{}l X X X X@{}}
+\toprule
+\textbf{Salida} & \texttt{IDLE} & \texttt{MONITOR} & \texttt{ALARM} & \texttt{CONFIG} \\
+\midrule
+D1 (latido) & parpadea 1 Hz & parpadea 1 Hz & parpadea 1 Hz & parpadea 1 Hz \\
+D2 (luz baja) & apagado & encendido si luz $<$ 20 \% & igual que MONITOR & igual que MONITOR \\
+D3 & apagado & apagado & apagado & encendido \\
+D4 & apagado & apagado & parpadea 200 ms & apagado \\
+Buzzer & apagado & apagado & 200 ms on/off (no si \texttt{mute}) & apagado \\
+7 segmentos & \texttt{\_\_\_\_} & \texttt{2455} & \texttt{2455} & \texttt{TH30} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+El 7 segmentos usa \texttt{FSM\_Write\_D4} del profe con un arreglo de 5 bytes (cuatro caracteres y el
+terminador), como en el \texttt{Lock}. Su tabla cubre los caracteres ASCII desde \texttt{'0'} y trae
+letras, por eso pueden mostrarse \texttt{TH} y \texttt{\_}. En MONITOR y ALARM se muestran dos dígitos de temperatura
+y dos de humedad (ejemplo: 24~$^\circ$C y 55~\% se ven como \texttt{2455}).
+
+%=====================================================================
+\section{Subsistemas críticos}\label{sec:crit}
+
+\subsection{UART con buffer circular}\label{sec:uartbuf}
+La recepción no depende de que el lazo esté libre en ese instante: una ISR mínima guarda cada byte
+y el lazo los consume por sondeo, igual que el \texttt{SysTick\_Handler} del profe.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}
+% ISR
+\node[term] (s1) at (0,0) {\texttt{USART2\_IRQHandler}};
+\node[dec, below=0.45cm of s1] (d1) {\texttt{RXNE} = 1?};
+\node[proc, below=0.5cm of d1, text width=4.2cm] (p1) {\texttt{b} $\leftarrow$ \texttt{RDR}\\ \texttt{next} $\leftarrow$ (\texttt{head}+1) mod 128};
+\node[dec, below=0.5cm of p1] (d2) {\texttt{next} = \texttt{tail}?};
+\node[proc, below=0.5cm of d2, text width=4.2cm] (p2) {\texttt{buf[head]} $\leftarrow$ \texttt{b}\\ \texttt{head} $\leftarrow$ \texttt{next}};
+\node[proc, right=0.7cm of d2, text width=2.6cm, fill=red!8] (p3) {descarta el byte\\ \texttt{rx\_overflow++}};
+\node[term, below=0.45cm of p2] (e1) {retorna};
+\draw[arr] (s1) -- (d1);
+\draw[arr] (d1) -- (p1) node[lab,right,midway]{sí};
+\draw[arr] (d1.west) -- ++(-1.1,0) |- (e1.west) node[lab,above,pos=0.2]{no};
+\draw[arr] (p1) -- (d2);
+\draw[arr] (d2) -- (p2) node[lab,right,midway]{no};
+\draw[arr] (d2.east) -- (p3.west) node[lab,above,midway]{sí};
+\draw[arr] (p2) -- (e1);
+\draw[arr] (p3.south) |- (e1.east);
+% consumidor
+\node[term] (c1) at (9.4,0) {\texttt{UART\_RxRead(\&b)}};
+\node[dec, below=0.45cm of c1] (cd) {\texttt{head} = \texttt{tail}?};
+\node[proc, below=0.5cm of cd, text width=4.4cm] (cp) {\texttt{*b} $\leftarrow$ \texttt{buf[tail]}\\ \texttt{tail} $\leftarrow$ (\texttt{tail}+1) mod 128};
+\node[term, below=0.45cm of cp, fill=green!14] (c2) {retorna 1};
+\node[term, right=1.0cm of cd, fill=gray!14] (c3) {retorna 0};
+\draw[arr] (c1) -- (cd);
+\draw[arr] (cd) -- (cp) node[lab,right,midway]{no};
+\draw[arr] (cd.east) -- (c3.west) node[lab,above,midway]{sí};
+\draw[arr] (cp) -- (c2);
+\end{tikzpicture}}
+\caption{Izquierda: ISR de recepción. Derecha: lectura desde el lazo principal.}
+\end{figure}
+
+\textbf{Dimensionamiento.} A 115200 baudios un byte tarda 86,8~$\mu$s. Un buffer de 128 bytes aguanta
+11,1~ms de ráfaga continua, y el lazo lo vacía en cada pasada (hasta 16 bytes), sin bloqueos largos. El envío usa un buffer de 128 bytes
+que \texttt{UART\_TxPump} vacía por sondeo del flag \texttt{TXE}: sale mientras el registro esté libre y
+vuelve sin esperar.
+
+\textbf{Límite conocido.} \texttt{UART\_TxWrite} es todo-o-nada: si una respuesta no cabe en el buffer TX, se
+descarta. \texttt{FSM\_Cmd} ejecuta una orden por pasada y encola su respuesta en microsegundos, de modo que una ráfaga
+cuyas respuestas sumen más de 128 B pierde las últimas (un \texttt{GET} ocupa 45 B: de 5 \texttt{GET} seguidos llegan 3).
+Con un comando a la vez no hay pérdidas (100/100 en la prueba T12).
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}
+\node[bx, fill=gray!14, minimum width=2.2cm] (pc1) at (0,0) {PC};
+\node[bx, minimum width=3.2cm] (isr) at (4.6,0) {\textbf{USART2}\\ \scriptsize ISR de recepción};
+\node[bx, minimum width=3.2cm] (rxb) at (9.2,0) {\textbf{buffer RX}\\ \scriptsize 128 B};
+\node[bx, minimum width=3.6cm, fill=yellow!14] (cmd) at (14.0,0) {\textbf{FSM\_Cmd}\\ \scriptsize en \texttt{PSM\_Process}, \texttt{UART\_RxRead}};
+\node[bx, minimum width=3.6cm] (txb) at (14.0,-2.2) {\textbf{buffer TX}\\ \scriptsize 128 B};
+\node[bx, minimum width=3.6cm, fill=orange!13] (out) at (9.2,-2.2) {\textbf{UART\_TxPump}\\ \scriptsize en \texttt{Outputs\_Update}};
+\node[bx, fill=gray!14, minimum width=2.2cm] (pc2) at (4.6,-2.2) {PC};
+\draw[arr] (pc1) -- (isr);
+\draw[arr] (isr) -- (rxb);
+\draw[arr] (rxb) -- (cmd);
+\draw[arr] (cmd) -- (txb) node[lab,right,midway]{\texttt{UART\_TxWrite}};
+\draw[arr] (txb) -- (out);
+\draw[arr] (out) -- (pc2) node[lab,above,midway]{TXE};
+\end{tikzpicture}}
+\caption{Ruta de un comando: de la ISR al lazo y de vuelta al PC.}
+\end{figure}
+
+\subsection{Lectura del DHT11}\label{sec:dht}
+El DHT11 codifica cada bit con un pulso alto de unos 27~$\mu$s (un 0) o 70~$\mu$s (un 1). Distinguirlos exige
+medir con resolución de microsegundos, y el tick de 1 ms no alcanza: se usa TIM6 a 1~MHz (\texttt{TIM\_US\_Now}).
+La lectura es una máquina de nueve estados: cada llamada a \texttt{DHT11\_Process()} compara el tiempo
+transcurrido con \texttt{start\_us}, avanza como máximo un estado y regresa. Ningún estado espera dentro de la función,
+ni siquiera los 20~ms de arranque, por lo que el lazo sigue atendiendo UART, botones, 7 segmentos y OLED.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}
+\node[state] (idle) at (0,0)      {\textbf{DHT\_IDLE}\\ \scriptsize \texttt{attempts++}, pin $\leftarrow$ 0};
+\node[state] (sl)   at (5.6,0)    {\textbf{DHT\_START\_LOW}\\ \scriptsize pin bajo 20 ms};
+\node[state] (sh)   at (11.2,0)   {\textbf{DHT\_START\_HIGH}\\ \scriptsize pin alto 30 $\mu$s};
+\node[state] (rl)   at (16.8,0)   {\textbf{DHT\_RESP\_LOW}\\ \scriptsize pin como entrada};
+\node[state] (rh)   at (16.8,-3.6) {\textbf{DHT\_RESP\_HIGH}\\ \scriptsize espera flanco de subida};
+\node[state] (bl)   at (11.2,-3.6) {\textbf{DHT\_BIT\_LOW}\\ \scriptsize espera flanco de bajada};
+\node[state] (bh)   at (5.6,-3.6)  {\textbf{DHT\_BIT\_HIGH}\\ \scriptsize espera flanco de subida};
+\node[state] (bs)   at (0,-3.6)    {\textbf{DHT\_BIT\_SAMPLE}\\ \scriptsize lee el bit a 35 $\mu$s};
+\node[errstate] (cd) at (0,-7.2)   {\textbf{DHT\_COOLDOWN}\\ \scriptsize espera 2,5 s};
+\draw[arr] (idle.east) -- (sl.west);
+\draw[arr] (sl.east) -- (sh.west) node[lab,above,midway]{20 ms};
+\draw[arr] (sh.east) -- (rl.west) node[lab,above,midway]{30 $\mu$s};
+\draw[arr] (rl.south) -- (rh.north) node[lab,right,midway]{línea baja};
+\draw[arr] (rh.west) -- (bl.east) node[lab,above,midway]{línea alta};
+\draw[arr] (bl.west) -- (bh.east) node[lab,above,midway]{línea baja};
+\draw[arr] (bh.west) -- (bs.east) node[lab,above,midway]{línea alta};
+\draw[arr] (bs.north) -- ++(0,1.15) -| (bl.north) node[lab,above,pos=0.25]{$<$ 40 bits: siguiente bit};
+\draw[arr] (bs.south) -- (cd.north) node[lab,right,midway,align=left]{40 bits: checksum y rango\\ válido $\Rightarrow$ publica $T$ y $H$};
+\draw[arr] (cd.west) -- ++(-1.2,0) |- (idle.west) node[lab,left,pos=0.5]{2,5 s};
+\node[note, align=left, anchor=north west] at (5.0,-5.4) {Desde cualquier estado de espera: más de 200 $\mu$s sin el flanco esperado, o\\ checksum o rango inválido $\Rightarrow$ \texttt{Dht\_Fail()}, fallo registrado y \texttt{DHT\_COOLDOWN}.};
+\end{tikzpicture}}
+\caption{FSM del DHT11: nueve estados y un paso por llamada; ningún estado bloquea.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\resizebox{0.9\textwidth}{!}{%
+\begin{tikzpicture}
+\node[term] (a) at (0,0) {\texttt{DHT\_BIT\_SAMPLE} (cada pasada)};
+\node[dec, below=0.5cm of a] (b) {$\geq$ 35 $\mu$s desde\\ el flanco de subida?};
+\node[dec, right=2.2cm of b] (c) {$>$ 200 $\mu$s?};
+\node[term, right=1.2cm of c, fill=gray!14] (r) {retorna; sigue\\ en el mismo estado};
+\node[proc, below=0.55cm of b, text width=6cm] (d) {bit $\leftarrow$ nivel de la línea (alto = 1, bajo = 0)\\ lo guarda en \texttt{bytes[bit\_index/8]}; \texttt{bit\_index++}};
+\node[dec, below=0.5cm of d] (e) {\texttt{bit\_index} $\geq$ 40?};
+\node[proc, left=2.0cm of e, text width=3.4cm] (f) {estado $\leftarrow$ \texttt{DHT\_BIT\_LOW}\\ (siguiente bit); retorna};
+\node[dec, below=0.55cm of e] (g) {B0+B1+B2+B3 = B4\\ $\wedge$ $H \leq 100$ $\wedge$ $T \leq 60$?};
+\node[term, below=0.5cm of g, fill=green!14] (ok) {OK: publica $T$ y $H$;\\ estado $\leftarrow$ \texttt{DHT\_COOLDOWN}};
+\node[term, fill=red!10] (er) at (c |- g) {ERROR: \texttt{Dht\_Fail()};\\ estado $\leftarrow$ \texttt{DHT\_COOLDOWN}};
+\draw[arr] (a) -- (b);
+\draw[arr] (b) -- (d) node[lab,right,midway]{sí};
+\draw[arr] (b.east) -- (c.west) node[lab,above,midway]{no};
+\draw[arr] (c.east) -- (r.west) node[lab,above,midway]{no};
+\draw[arr] (c.south) -- (er.north) node[lab,right,midway]{sí};
+\draw[arr] (d) -- (e);
+\draw[arr] (e.west) -- (f.east) node[lab,above,midway]{no};
+\draw[arr] (e) -- (g) node[lab,right,midway]{sí};
+\draw[arr] (g) -- (ok) node[lab,right,midway]{sí};
+\draw[arr] (g.east) -- (er.west) node[lab,above,midway]{no};
+\end{tikzpicture}}
+\caption{Cierre de cada bit y de la trama (estado \texttt{DHT\_BIT\_SAMPLE}). Datos: humedad entera, humedad decimal, temperatura entera, temperatura decimal y checksum.}
+\end{figure}
+
+\textbf{Medidas de protección.}
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt,topsep=2pt]
+  \item No se desactivan las interrupciones y no hay espera activa: el lazo pasa en pocos microsegundos a 80~MHz,
+        suficiente para detectar los flancos. Si una ISR retrasara una muestra y un bit se leyera mal, el
+        \textbf{checksum} lo detecta (un solo bit erróneo altera la suma) y la trama se descarta.
+  \item El umbral de lectura es de 35~$\mu$s tras el flanco de subida: un 0 (pulso de 27~$\mu$s) ya está en bajo, un 1 (70~$\mu$s) sigue en alto.
+  \item Tras cada intento hay una pausa de 2,5~s (\texttt{DHT\_COOLDOWN}), mayor que el mínimo de 1~s del sensor.
+  \item La FSM no inicia una página de la OLED con el DHT11 midiendo (\texttt{DHT11\_IsBusy}), para no mezclar tiempos (interbloqueo de la sección~\ref{sec:code}).
+  \item Si pasan 3~s sin trama válida, \texttt{app.c} baja el bit del DHT11 en \texttt{sensor\_ok}.
+\end{itemize}
+
+\subsection{OLED por I2C en LL}\label{sec:oled}
+El transporte I2C se escribió en LL dentro de \texttt{ssd1306.c}; no usa HAL. El framebuffer (1~KB), el dibujo y la tipografía
+son propios del driver. I2C1 toma su reloj de HSI16, así que el temporizado de 100~kHz (\texttt{TIMINGR} = \texttt{0x00303D5B})
+no depende del PLL del sistema.
+
+Cada página son 128 bytes y el cuadro completo 1024 bytes. Una transferencia bloqueante dejaría el lazo detenido durante todo el cuadro:
+
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\small
+\begin{tabularx}{\textwidth}{@{}X r r@{}}
+\toprule
+\textbf{Concepto} & \textbf{100 kHz (base)} & \textbf{400 kHz} \\
+\midrule
+Tiempo por byte (8 bits + ACK) & 90 $\mu$s & 22,5 $\mu$s \\
+Comandos: dirección + 4 bytes = 5 bytes en el bus & 0,45 ms & 0,11 ms \\
+Datos: dirección + 129 bytes = 130 bytes en el bus & 11,70 ms & 2,93 ms \\
+Una página (comandos + datos) & 12,15 ms & 3,04 ms \\
+Cuadro completo (8 páginas) & 97,2 ms & 24,3 ms \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Se dejó el bus en 100~kHz: como el envío no bloquea, la velocidad solo afecta a cuánto tarda en refrescarse la pantalla,
+y 100~kHz sobra para un cuadro cada 500~ms. Con envío por sondeo el lazo no se detiene:
+cada pasada escribe un byte cuando el flag \texttt{TXIS} lo permite.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}
+\node[state] (idle) at (0,0)     {\textbf{OLED\_PUMP\_IDLE}};
+\node[state, minimum width=4.6cm] (cmd) at (8.6,0) {\textbf{CMD\_*}\\ \scriptsize START $\rightarrow$ DATA $\rightarrow$ STOP\\ \scriptsize 4 bytes: \texttt{0x00}, \texttt{0xB0+page}, \texttt{0x00}, \texttt{0x10}};
+\node[state, minimum width=4.6cm] (dat) at (17.4,0) {\textbf{DATA\_*}\\ \scriptsize START $\rightarrow$ DATA $\rightarrow$ STOP\\ \scriptsize 129 bytes: \texttt{0x40} y los 128 de la página};
+\node[warnstate, minimum width=4.6cm] (ctl) at (8.6,-5.0) {\textbf{CTRL\_*}\\ \scriptsize START $\rightarrow$ DATA $\rightarrow$ STOP\\ \scriptsize 2 bytes: \texttt{0x00} y \texttt{0xA6}/\texttt{0xA7}};
+\draw[arr] (idle.east) -- (cmd.west) node[lab,above,midway,align=center]{\texttt{OLED\_UpdatePage(page)}\\ copia la página a \texttt{pump\_data}};
+\draw[arr] (cmd.east) -- (dat.west) node[lab,above,midway]{\texttt{STOPF}};
+\draw[arr] (dat.north) -- ++(0,1.4) -| (idle.north) node[lab,above,pos=0.25,align=center]{\texttt{STOPF}: página enviada\\ \texttt{OLED\_UpdatePage} devuelve 1};
+\draw[arr] (idle.south) |- (ctl.west) node[lab,above,pos=0.72,align=center]{\texttt{invert\_cmd} $\neq$ \texttt{invert\_applied}\\ (\texttt{OLED\_Task})};
+\draw[arr] (ctl.north) -- ++(0,1.0) -| ([xshift=1.2cm]idle.south) node[lab,above,pos=0.25,align=center]{\texttt{STOPF}: \texttt{invert\_applied} $\leftarrow$ \texttt{invert\_cmd}};
+\node[note, anchor=north west] at (11.8,-4.4) {\texttt{NACK} en cualquier estado:\\ \texttt{OLED\_PumpAbort()} $\Rightarrow$ \texttt{OLED\_PUMP\_IDLE}.};
+\end{tikzpicture}}
+\caption{FSM del envío de una página de la OLED (10 estados: \texttt{IDLE} y tres grupos de tres). Cada llamada del lazo avanza como máximo un byte.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}
+\node[term] (a) at (0,0) {\texttt{OLED\_PumpStep()}: una llamada por pasada};
+\node[dec, below=0.45cm of a] (b) {\texttt{NACK}?};
+\node[proc, right=2.0cm of b, text width=5.2cm, fill=red!8] (ab) {\texttt{OLED\_PumpAbort()}: limpia \texttt{NACK} y \texttt{STOP}; estado $\leftarrow$ \texttt{IDLE}};
+\node[dec, below=0.6cm of b] (sw) {estado?};
+\node[dec] (s1) at (-8.6,-5.4) {\texttt{*\_START}:\\ \texttt{BUSY} = 0?};
+\node[proc, below=0.55cm of s1, text width=4.4cm] (s2) {\texttt{I2C\_StartWrite(n)}\\ \texttt{idx} $\leftarrow$ 0; estado $\leftarrow$ \texttt{*\_DATA}};
+\node[term, below=0.5cm of s2, fill=gray!14] (s3) {retorna};
+\node[term, right=0.9cm of s1, fill=gray!14] (s4) {retorna};
+\node[dec] (d1) at (0,-5.4) {\texttt{*\_DATA}:\\ \texttt{TXIS}?};
+\node[proc, below=0.55cm of d1, text width=4.6cm] (d2) {\texttt{TXDR} $\leftarrow$ \texttt{dato[idx]}; \texttt{idx++}\\ si \texttt{idx} = \texttt{n}: estado $\leftarrow$ \texttt{*\_STOP}};
+\node[term, below=0.5cm of d2, fill=gray!14] (d3) {retorna};
+\node[term, right=0.9cm of d1, fill=gray!14] (d4) {retorna};
+\node[dec] (t1) at (8.6,-5.4) {\texttt{*\_STOP}:\\ \texttt{STOPF}?};
+\node[proc, below=0.55cm of t1, text width=4.4cm] (t2) {limpia \texttt{STOPF}\\ estado $\leftarrow$ siguiente grupo o \texttt{IDLE}};
+\node[term, below=0.5cm of t2, fill=gray!14] (t3) {retorna};
+\node[term, right=0.9cm of t1, fill=gray!14] (t4) {retorna};
+\draw[arr] (a) -- (b);
+\draw[arr] (b.east) -- (ab.west) node[lab,above,midway]{sí};
+\draw[arr] (b) -- (sw) node[lab,right,midway]{no};
+\draw[arr] (sw.west) -| (s1.north) node[lab,above,pos=0.15]{\texttt{CMD\_*}, \texttt{DATA\_*} o \texttt{CTRL\_*}};
+\draw[arr] (sw.south) -- (d1.north);
+\draw[arr] (sw.east) -| (t1.north);
+\draw[arr] (s1) -- (s2) node[lab,right,midway]{sí};
+\draw[arr] (s1.east) -- (s4.west) node[lab,above,midway]{no};
+\draw[arr] (s2) -- (s3);
+\draw[arr] (d1) -- (d2) node[lab,right,midway]{sí};
+\draw[arr] (d1.east) -- (d4.west) node[lab,above,midway]{no};
+\draw[arr] (d2) -- (d3);
+\draw[arr] (t1) -- (t2) node[lab,right,midway]{sí};
+\draw[arr] (t1.east) -- (t4.west) node[lab,above,midway]{no};
+\draw[arr] (t2) -- (t3);
+\end{tikzpicture}}
+\caption{Un paso de la FSM de envío: cada rama escribe como máximo un byte o consulta un flag y retorna. \texttt{n} = 4, 129 o 2 según el grupo (comandos de posición, datos de la página o comando de inversión). La rama \texttt{*\_START} continúa en \texttt{*\_DATA} en la misma pasada.}
+\end{figure}
+
+\textbf{Formato de las transacciones} (\texttt{NBYTES} cuenta solo la carga útil; el hardware envía la dirección):
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt,topsep=2pt]
+  \item \texttt{CMD\_*}: carga \texttt{0x00}, \texttt{0xB0+page}, \texttt{0x00}, \texttt{0x10} (\texttt{NBYTES} = 4). Los tres comandos de posición van en una sola transacción.
+  \item \texttt{DATA\_*}: carga \texttt{0x40} seguida de los 128 bytes de la página (\texttt{NBYTES} = 129, menor que 255).
+  \item \texttt{CTRL\_*}: carga \texttt{0x00} y el comando de inversión \texttt{0xA6} o \texttt{0xA7} (\texttt{NBYTES} = 2); \texttt{OLED\_SetInvert} solo deja el comando pendiente.
+\end{itemize}
+
+\textbf{Condición de rendimiento.} Como cada pasada escribe como máximo un byte, el envío de una página tarda
+al menos 129 pasadas; si la pasada dura más que un byte en el bus (90~$\mu$s), el tiempo se acerca a $1024 \times$ el periodo de la pasada.
+Eso nunca detiene el lazo: solo retrasa el refresco de la pantalla. La duración real de la pasada no se midió con osciloscopio.
+
+%=====================================================================
+\section{Protocolo UART}\label{sec:uart}
+\textbf{Parámetros:} USART2, 115200 baudios, 8N1, sin control de flujo. Mensajes ASCII terminados en \nl{}
+(se ignora \texttt{\textbackslash r}); longitud máxima 32 caracteres; mayúsculas; un solo espacio entre argumentos.
+
+\subsection{Comandos}
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\small
+\begin{tabularx}{\textwidth}{@{}l X X@{}}
+\toprule
+\textbf{Comando} & \textbf{Efecto} & \textbf{Respuesta} \\
+\midrule
+\texttt{GET} & Consulta el estado actual & \texttt{OK T=24 H=55 L=73 TH=30 ST=MON SEN=1} \\
+\texttt{SET TH <n>} & Fija el umbral ($n$ de 20 a 50) & \texttt{OK TH=<n>} \\
+\texttt{LOG ON} / \texttt{LOG OFF} & Activa o detiene el registro periódico & \texttt{OK LOG=1} / \texttt{OK LOG=0} \\
+\texttt{MUTE} & Silencia el buzzer mientras dure la alarma & \texttt{OK MUTE=1} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\textbf{Registro periódico} (con \texttt{LOG ON}, una línea por segundo, formato CSV):
+\begin{lstlisting}[language={}]
+LOG,<ms>,<T>,<H>,<L>,<TH>,<ST>
+LOG,12000,24,55,73,30,MON
+\end{lstlisting}
+\texttt{ST} toma los valores \texttt{IDLE}, \texttt{MON}, \texttt{ALARM} o \texttt{CONFIG}; \texttt{SEN} vale 1 si el sensor es válido.
+
+\subsection{Errores}
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Respuesta} & \textbf{Causa} \\
+\midrule
+\texttt{ERR CMD} & Comando desconocido \\
+\texttt{ERR ARG} & Argumento ausente, no numérico o con formato incorrecto \\
+\texttt{ERR RANGE} & \texttt{SET TH} fuera de 20 a 50 \\
+\texttt{ERR BUSY} & \texttt{SET TH} mientras el sistema está en \texttt{CONFIG} \\
+\texttt{ERR STATE} & \texttt{MUTE} cuando no hay alarma \\
+\texttt{ERR LEN} & Línea de más de 32 caracteres \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\Needspace{16\baselineskip}
+\subsection{Ejemplo de sesión}
+\begin{lstlisting}[language={}]
+> GET
+OK T=24 H=55 L=73 TH=30 ST=MON SEN=1
+> SET TH 26
+OK TH=26
+> SET TH 80
+ERR RANGE
+> LOG ON
+OK LOG=1
+LOG,31000,27,55,70,26,ALARM
+> MUTE
+OK MUTE=1
+> HOLA
+ERR CMD
+\end{lstlisting}
+\textbf{Regla de propiedad del umbral.} El umbral pertenece a \texttt{FSM\_Monitor}. Se modifica con el
+potenciómetro en CONFIG o con \texttt{SET TH} a través de \texttt{Monitor\_SetThreshold}; la última escritura gana
+y el comando se rechaza mientras se edita en CONFIG.
+
+%=====================================================================
+\section{Pruebas ejecutadas}\label{sec:tests}
+Pruebas realizadas en NUCLEO-L476RG con PlatformIO, ST-Link y terminal UART 115200 8N1.
+La evidencia detallada se registra en \texttt{docs/bitacora\_ia.md} y capturas/fotos de entrega.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.1}
+\small
+\begin{tabularx}{\textwidth}{@{}l X X@{}}
+\toprule
+\textbf{ID} & \textbf{Prueba} & \textbf{Resultado observado} \\
+\midrule
+T01 & \texttt{GET} por UART & Responde \texttt{OK T=... H=... L=... TH=... ST=... SEN=... OLED=...} \\
+T02 & \texttt{SET TH 20/30} & Cambia umbral; con T$>$TH entra \texttt{ALARM}, al subir TH vuelve \texttt{MON} \\
+T03 & \texttt{MUTE} en ALARM & Silencia buzzer y D4; \texttt{ERR STATE} fuera de ALARM \\
+T04 & \texttt{LOG ON/OFF} & Emite/detiene línea \texttt{LOG t,T,H,L,TH,ST} cada 1 s \\
+T05 & \texttt{DHT} debug & Muestra estado, fallos, idx, bytes y calibración TIM6 \\
+T06 & OLED SSD1306 & \texttt{OLED=1}; páginas ENV/LIGHT/STATUS/CONFIG/ALARM verificadas \\
+T07 & S1/S3 & S1 cambia página OLED en MON; S3 entra CONFIG, pot ajusta TH, S3 guarda \\
+T08 & Pot externo PC0 & \texttt{POT} reporta 0--4095; en CONFIG mapea a 20--50 °C con saturación \\
+T09 & LDR PC1 & D2 enciende con luz baja y apaga con luz suficiente \\
+T10 & 7 segmentos & Muestra \texttt{TTHH} en MON/ALARM y \texttt{THxx} en CONFIG \\
+T11 & Ráfaga de comandos cercanos & \texttt{SET TH 20}, \texttt{MUTE} y \texttt{GET} en un solo \texttt{write()}; 3 respuestas completas, \texttt{PASS} en placa (3 dic) \\
+T12 & 100 \texttt{GET} seguidos & Uno por uno: 100/100. En ráfagas de 5: 60/100 (buffer TX de 128 B) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Test automático con apoyo de IA}
+Se usó un script Python con \texttt{pyserial} para enviar comandos y capturar respuestas por \texttt{/dev/ttyACM0} a 115200 8N1. El script no sustituye la verificación física: sirve para regresión rápida de UART y evidencia textual.
+
+\begin{lstlisting}[language=bash]
+# Ejemplo: prueba rápida de comandos
+~/.platformio/penv/bin/python tools/test_uart.py --port /dev/ttyACM0 --cmd GET
+~/.platformio/penv/bin/python tools/test_uart.py --port /dev/ttyACM0 --cmd "SET TH 20" --cmd GET
+~/.platformio/penv/bin/python tools/test_eventos_cercanos.py --port /dev/ttyACM0
+~/.platformio/penv/bin/python tools/test_100_comandos.py --port /dev/ttyACM0
+\end{lstlisting}
+
+\noindent Casos cubiertos por automatización: \texttt{GET, SET TH, LOG, MUTE, DHT, HELP, POT}. Casos no automatizables solo por UART: sonido buzzer, brillo OLED, contacto físico de botones/shield, calidad de jumper DHT11.
+
+\textbf{Alcance y límites de las pruebas automáticas.} Las pruebas corren sobre la placa real con el firmware final: no son
+simulación. Son de \emph{lazo abierto}: el script solo controla las entradas que llegan por UART (\texttt{SET TH}, \texttt{MUTE},
+\texttt{LOG}) y no puede cambiar lo que miden los sensores. Es una prueba con hardware real, pero \textbf{parcial} respecto de un
+hardware-in-the-loop completo, porque el entorno estaba fijo (T $\approx$ 21~$^\circ$C, H $\approx$ 65~\%). Para llevar el
+sistema a ALARM se bajó el umbral (\texttt{SET TH 20}) en lugar de calentar el sensor: la condición $T \geq TH$ es la misma, pero no se
+ejercita la ruta del DHT11 ante un cambio real de temperatura. Del mismo modo, la histéresis (salida de ALARM cuando $T \leq TH-1$)
+se verificó subiendo el umbral con \texttt{SET TH 30}, no enfriando el sensor: se comprobó la condición de salida, pero no la banda de 1~$^\circ$C
+frente a una temperatura que baja de verdad. Tampoco se automatizó el recorrido del LDR y del potenciómetro, los botones
+físicos, el buzzer ni la OLED; esos casos se verificaron a mano con fotos y video (sección 5 de \texttt{INFORME\_FINAL.md}). Un hardware-in-the-loop
+completo exigiría simular el DHT11 y el LDR desde otra placa o un generador de señal; queda como mejora. A pesar de ese alcance, las pruebas
+detectaron un defecto real: el buffer TX de 128~B pierde respuestas en ráfagas largas (T12). El script se redactó con apoyo de IA y sus
+resultados se verificaron en la placa; el registro está en \texttt{docs/bitacora\_ia.md}.
+
+\subsection{Evidencia en placa}\label{sec:evid}
+Fotos tomadas en la placa el 3 de diciembre de 2026 con el firmware final. En cada una, el 7 segmentos y la OLED muestran
+la misma información desde rutas de salida distintas, con los cuatro dígitos encendidos mientras la OLED se refresca por I2C.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{0.31\textwidth}\centering
+\includegraphics[width=\textwidth]{img/oled_pagina_env.jpeg}\\[2pt]
+{\scriptsize \texttt{DSP\_ENV}: \texttt{TEMP 21 C}, \texttt{HUM 65 \%}; 7 seg \texttt{2165}}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.31\textwidth}\centering
+\includegraphics[width=\textwidth]{img/oled_pagina_luz.jpeg}\\[2pt]
+{\scriptsize \texttt{DSP\_LIGHT}: \texttt{LUZ 28 \%} con barra; 7 seg \texttt{2167}}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.31\textwidth}\centering
+\includegraphics[width=\textwidth]{img/oled_pagina_estado.jpeg}\\[2pt]
+{\scriptsize \texttt{DSP\_STATUS}: \texttt{MONITOR}, \texttt{TH=30 SEN=3}, \texttt{L=33 LOG=0}}
+\end{minipage}
+\caption{Las tres páginas de la OLED que alterna S1 en estado MONITOR.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{0.31\textwidth}\centering
+\includegraphics[width=\textwidth]{img/oled_config_th36.jpeg}\\[2pt]
+{\scriptsize \texttt{CONFIG}: \texttt{TH=36}; 7 seg \texttt{tH36}}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.31\textwidth}\centering
+\includegraphics[width=\textwidth]{img/oled_config_th50.jpeg}\\[2pt]
+{\scriptsize \texttt{CONFIG}: \texttt{TH=50} (límite superior); 7 seg \texttt{tH50}}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.31\textwidth}\centering
+\includegraphics[width=\textwidth]{img/alarma_th20.jpeg}\\[2pt]
+{\scriptsize \texttt{ALARMA!}, \texttt{T=21 TH=20}; D4 encendido}
+\end{minipage}
+\caption{Edición del umbral con el potenciómetro (S3 guarda) y estado de alarma.}
+\end{figure}
+
+\noindent\textbf{Video de la alarma.} El parpadeo de D4 y de la OLED, y el buzzer, no se aprecian en una foto fija:
+\href{https://drive.google.com/file/d/1AisXMPGbYVCuvxHgs4JDaL93_okTg5un/view?usp=drivesdk}{video en Drive}.
+
+\clearpage
+%=====================================================================
+\section{Matriz de verificación final}\label{sec:matriz}
+Matriz al final del documento, como lista de verificación de entrega. Estado: \textbf{Cumple}, \textbf{Parcial} o \textbf{No cumple}.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.1}
+\small
+\begin{tabularx}{\textwidth}{@{}l X c X@{}}
+\toprule
+\textbf{ID} & \textbf{Requisito / prueba} & \textbf{Estado} & \textbf{Evidencia / observación} \\
+\midrule
+V01 & Superloop no bloqueante Core/Application/Drivers & Cumple & \texttt{main.c}, FSMs; OLED por un byte/pasada; esperas acotadas solo en el arranque y en el ADC \\
+V02 & Comandos UART con \texttt{OK}/\texttt{ERR} & Cumple & T01--T05 \\
+V03 & 100 comandos seguidos, uno a uno & Cumple & T12: 100/100 \\
+V04 & Ráfaga de comandos con respuestas largas & \textbf{No cumple} & T12: 60/100. Buffer TX de 128 B y \texttt{GET} de 45 B; se descartan las respuestas que no caben. Documentado, sin corregir \\
+V05 & Eventos cercanos en el tiempo & Cumple & T11 \texttt{PASS}; respuestas dentro del buffer \\
+V06 & DHT11 con FSM, timeout y checksum & Parcial & Lecturas válidas pero intermitentes por jumper flojo; \texttt{SEN} alterna 3/1 \\
+V07 & LDR y aviso D2 & Cumple & Página LUZ; D2 observado el 1 dic \\
+V08 & Potenciómetro fija el umbral en CONFIG & Cumple & Fotos \texttt{TH=36} y \texttt{TH=50} \\
+V09 & Condición límite del umbral & Cumple & \texttt{SET TH 80} $\to$ \texttt{ERR RANGE}; \texttt{TH=50} \\
+V10 & OLED SSD1306 I2C, tres páginas con S1 & Cumple & Fotos de ambiente, luz y estado \\
+V11 & 7 segmentos sin parpadeo & Cumple & Fotos con los cuatro dígitos \\
+V12 & Alarma: estado, OLED y D4 & Cumple & Foto y video; solo entra con DHT11 válido \\
+V13 & Parpadeo y buzzer en ALARM & Cumple & Parpadeo en el video; el buzzer sonó y se silenció con S2 (observación del autor, sin medición de audio) \\
+V14 & \texttt{MUTE} & Cumple & Por UART y con el botón S2; silencia buzzer y D4, la OLED sigue en ALARM hasta que baje la temperatura \\
+V15 & Botones S1 y S3 & Cumple & S1 cambia páginas; S3 entra en CONFIG \\
+V16 & Pérdida del DHT11 en operación & Parcial & \texttt{SEN} 3$\to$1; una alarma activa no se cancela sin sensor (fail-safe) \\
+V17 & \texttt{LOG} periódico & Cumple & P1 (29 nov) \\
+V18 & Documentación y uso de IA & Cumple & Informe, README, este documento y bitácora \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\textbf{Dónde no funciona:} las ráfagas de comandos con respuestas largas pierden respuestas (V04). Con límites: DHT11 intermitente (V06), alarma que persiste sin sensor (V16). El detalle y las fotos están en \texttt{docs/INFORME\_FINAL.md}.
+
+\end{document}
